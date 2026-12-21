@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: tomato-live
+  config:
+    import: "optional:file:.env[.properties]"
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  data:
+    redis:
+      url: ${REDIS_URL}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+app:
+  redis:
+    key-prefix: ${REDIS_KEY_PREFIX}
+  security:
+    jwt-secret: ${JWT_SECRET}
+  payments:
+    webhook-secret: ${WEBHOOK_SECRET}
+  eval:
+    enabled: ${EVAL_ENABLED}

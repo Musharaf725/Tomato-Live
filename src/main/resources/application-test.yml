@@ -1,0 +1,12 @@
+spring:
+  datasource:
+    url: ${TEST_DB_URL}
+    username: ${TEST_DB_USERNAME}
+    password: ${TEST_DB_PASSWORD}
+  data:
+    redis:
+      url: ${TEST_REDIS_URL}
+
+app:
+  redis:
+    key-prefix: "test:"
