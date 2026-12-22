@@ -3,3 +3,7 @@ spring:
     url: ${TEST_DB_URL}
     username: ${TEST_DB_USERNAME}
     password: ${TEST_DB_PASSWORD}
+
+app:
+  dispatch:
+    schedulers-enabled: ${SCHEDULERS_ENABLED:false}

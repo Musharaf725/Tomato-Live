@@ -43,11 +43,35 @@ sequenceDiagram
 - Accept succeeds only if the offer is PENDING and not expired, otherwise 409.
 - Offer expiry is stored in PostgreSQL, so restarts do not lose timeouts.
 - A periodic sweep re-queues READY orders that have no live offer.
+- Dispatch runs only from the transactional outbox worker or scheduled
+  recovery sweeper, never in an HTTP request.
+
+The database-backed dispatch guarantees are:
+1. A conditional capacity update reserves a slot only when `active_count <
+   capacity`; releases are guarded so the count cannot become negative.
+2. A partial unique index permits at most one PENDING or ACCEPTED offer for
+   an order, including across concurrent application instances.
+3. Dispatch locks the READY order before creating an offer, and rider
+   assignment is conditional on the order still having no rider.
+4. Candidate selection requires an online, fresh location and uses a
+   bounding box followed by Haversine distance; the periodic offline sweep
+   is cleanup, not a correctness dependency.
 
 ## Locations
 Store the latest position in one PostgreSQL row per rider, updated with an
-upsert and a last-seen timestamp. Riders silent for 60 seconds are marked
-offline and excluded from search.
+single upsert statement and a last-seen timestamp. This keeps writes bounded
+to one indexed row per rider, with no location history or read-before-write.
+Riders silent for 60 seconds are marked offline and excluded from search;
+candidate queries independently filter by freshness.
+
+At around 50,000 orders per day, profile the candidate query and location
+write load before changing infrastructure. Bounding-box plus Haversine
+search and ordinary B-tree indexes may become a query bottleneck as the active
+rider set grows. PostGIS is a PostgreSQL-native next step for indexed spatial
+search without splitting location data from transactional state. Redis GEO
+is another option for very high-frequency ephemeral location updates, but
+would add a second system and require explicit freshness, synchronization,
+and failure semantics; it is not part of the current PostgreSQL-only design.
 
 ## Persistence and events
 - PostgreSQL is the only persistence and queue technology; Redis is not used.

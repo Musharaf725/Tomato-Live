@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.tomatolive.common.api.ApiException;
+import com.tomatolive.dispatch.service.DispatchLifecycleService;
 import com.tomatolive.orders.api.CreateOrderRequest;
 import com.tomatolive.orders.api.OrderDetailsResponse;
 import com.tomatolive.orders.api.OrderResponse;
@@ -28,9 +29,13 @@ public class OrderService {
 	private static final BigDecimal MAX_ORDER_TOTAL = new BigDecimal("9999999999.99");
 
 	private final OrderRepository orderRepository;
+	private final DispatchLifecycleService dispatchLifecycleService;
 
-	public OrderService(OrderRepository orderRepository) {
+	public OrderService(
+			OrderRepository orderRepository,
+			DispatchLifecycleService dispatchLifecycleService) {
 		this.orderRepository = orderRepository;
+		this.dispatchLifecycleService = dispatchLifecycleService;
 	}
 
 	@Transactional
@@ -116,6 +121,11 @@ public class OrderService {
 		orderRepository.insertHistory(orderId, order.status(), target, actorId);
 		if (target.equals("READY") || target.equals("CANCELLED")) {
 			orderRepository.insertOutboxEvent(orderId, "ORDER_" + target);
+		}
+		if (target.equals("CANCELLED")) {
+			dispatchLifecycleService.cancelLiveOffersForOrder(orderId);
+		} else if (target.equals("DELIVERED")) {
+			dispatchLifecycleService.releaseCapacityForDeliveredOrder(orderId, order.riderId());
 		}
 		return new OrderResponse(order.id(), target, order.total());
 	}

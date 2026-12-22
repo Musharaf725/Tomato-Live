@@ -18,6 +18,7 @@ import com.tomatolive.restaurant.domain.RestaurantProfile;
 import com.tomatolive.restaurant.repo.RestaurantProfileRepository;
 import com.tomatolive.rider.domain.RiderProfile;
 import com.tomatolive.rider.repo.RiderProfileRepository;
+import com.tomatolive.dispatch.repo.DispatchRepository;
 
 @Service
 public class EvalActorService {
@@ -27,18 +28,21 @@ public class EvalActorService {
 	private final RestaurantProfileRepository restaurantRepository;
 	private final PasswordEncoder passwordEncoder;
 	private final JwtTokenService tokenService;
+	private final DispatchRepository dispatchRepository;
 
 	public EvalActorService(
 			UserAccountRepository userRepository,
 			RiderProfileRepository riderRepository,
 			RestaurantProfileRepository restaurantRepository,
 			PasswordEncoder passwordEncoder,
-			JwtTokenService tokenService) {
+			JwtTokenService tokenService,
+			DispatchRepository dispatchRepository) {
 		this.userRepository = userRepository;
 		this.riderRepository = riderRepository;
 		this.restaurantRepository = restaurantRepository;
 		this.passwordEncoder = passwordEncoder;
 		this.tokenService = tokenService;
+		this.dispatchRepository = dispatchRepository;
 	}
 
 	@Transactional
@@ -56,9 +60,10 @@ public class EvalActorService {
 				.filter(user -> user.getRole() == UserRole.RESTAURANT).toList();
 		List<UserAccount> customers = savedUsers.stream().filter(user -> user.getRole() == UserRole.CUSTOMER).toList();
 
-		riderRepository.saveAll(riders.stream()
+		riderRepository.saveAllAndFlush(riders.stream()
 				.map(user -> new RiderProfile(user, request.riderCapacity(), near.lat(), near.lng()))
 				.toList());
+		riders.forEach(user -> dispatchRepository.seedLocation(user.getId(), near.lat(), near.lng()));
 		restaurantRepository.saveAll(restaurants.stream()
 				.map(user -> new RestaurantProfile(user, near.lat(), near.lng()))
 				.toList());

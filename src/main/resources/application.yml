@@ -23,6 +23,12 @@ app:
     webhook-secret: ${WEBHOOK_SECRET}
   eval:
     enabled: ${EVAL_ENABLED:false}
+  dispatch:
+    radius-km: ${DISPATCH_RADIUS_KM:5}
+    offer-ttl-seconds: ${OFFER_TTL_SECONDS:30}
+    location-offline-seconds: ${LOCATION_OFFLINE_SECONDS:60}
+    poll-ms: ${DISPATCH_POLL_MS:500}
+    schedulers-enabled: ${SCHEDULERS_ENABLED:true}
 
 springdoc:
   swagger-ui:
