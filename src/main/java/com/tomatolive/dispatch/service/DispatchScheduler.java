@@ -7,10 +7,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 import com.tomatolive.dispatch.repo.DispatchRepository;
 
 @Component
+@ConditionalOnProperty(
+		name = "app.dispatch.schedulers-enabled",
+		havingValue = "true",
+		matchIfMissing = true)
 public class DispatchScheduler {
 
 	private static final Logger LOGGER = LoggerFactory.getLogger(DispatchScheduler.class);

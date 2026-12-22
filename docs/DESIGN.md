@@ -58,7 +58,7 @@ The database-backed dispatch guarantees are:
    is cleanup, not a correctness dependency.
 
 ## Locations
-Store the latest position in one PostgreSQL row per rider, updated with an
+Store the latest position in one PostgreSQL row per rider, updated with a
 single upsert statement and a last-seen timestamp. This keeps writes bounded
 to one indexed row per rider, with no location history or read-before-write.
 Riders silent for 60 seconds are marked offline and excluded from search;
@@ -73,12 +73,41 @@ is another option for very high-frequency ephemeral location updates, but
 would add a second system and require explicit freshness, synchronization,
 and failure semantics; it is not part of the current PostgreSQL-only design.
 
+## Live tracking and ETA
+`GET /api/orders/{id}/track` is an authenticated SSE stream. It accepts a
+bearer token in the `Authorization` header or the `access_token` query
+parameter for browser `EventSource` clients. The stream starts with a
+snapshot, then sends sequenced status, location, and changed-ETA events;
+terminal order status closes the stream. Heartbeats are comments every
+15 seconds, and the emitter timeout is environment-configurable.
+
+Tracking notifications are published as Spring application events and
+consumed only after commit. A single-instance in-memory registry tracks
+subscribers by order and rider, so a location ping performs no database read
+when nobody is watching that rider. Location broadcasts are throttled to one
+per second per order. The registry is ephemeral and does not determine order,
+dispatch, or location persistence correctness.
+
+ETA uses Haversine distance with a 1.3 road factor and configured average
+speed. ACCEPTED estimates rider-to-restaurant-to-delivery plus the preparation
+buffer; READY uses the same route without preparation time; PICKED_UP estimates
+only rider-to-delivery. Active ETAs are rounded up and have a 60-second
+minimum; without an assigned rider or required coordinates the ETA is null.
+
+This tracking registry is intentionally single-instance. Scaling the
+application to multiple instances requires a shared event bus, such as
+PostgreSQL LISTEN/NOTIFY or Redis pub/sub, so a rider ping received by one
+instance reaches subscribers connected to another. Redis is not used by the
+current deployment.
+
 ## Persistence and events
 - PostgreSQL is the only persistence and queue technology; Redis is not used.
 - Queue work is represented by transactional outbox rows, claimed with
   `FOR UPDATE SKIP LOCKED`; an outbox message is only visible after its
   creating transaction commits.
 - SSE receives in-process events published after the database transaction
-  commits. Persisted state remains authoritative across instances and restarts.
+  commits. Persisted state remains authoritative across restarts; the SSE
+  subscriber registry is process-local and requires a shared bus when scaling
+  out.
 - Payment webhooks verify the HMAC over the exact raw request bytes. A unique
   event ID prevents duplicate side effects.

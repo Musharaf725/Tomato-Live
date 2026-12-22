@@ -21,7 +21,9 @@ Package by module under `com.tomatolive`. Inside a module use `api` (controllers
 ## Correctness rules
 - Dispatch never runs inside an HTTP request.
 - Concurrency safety comes from the database (conditional updates, unique indexes), not Java locks.
-- No in-memory state that correctness depends on. The app may restart or run as several instances.
+- No in-memory state on which persisted business correctness depends. Ephemeral SSE subscriber
+  state is permitted for the documented single-instance tracking design; multi-instance
+  tracking requires a shared event bus.
 - Publish queue messages only after the database transaction commits.
 
 ## Working style

@@ -8,7 +8,9 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.time.Instant;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +24,8 @@ import com.tomatolive.orders.repo.OrderRepository;
 import com.tomatolive.orders.repo.OrderRepository.IdempotencyRecord;
 import com.tomatolive.orders.repo.OrderRepository.ItemRecord;
 import com.tomatolive.orders.repo.OrderRepository.OrderRecord;
+import com.tomatolive.tracking.domain.TrackingEvents.OrderStatusChanged;
+import com.tomatolive.tracking.service.TrackingService;
 
 @Service
 public class OrderService {
@@ -30,12 +34,18 @@ public class OrderService {
 
 	private final OrderRepository orderRepository;
 	private final DispatchLifecycleService dispatchLifecycleService;
+	private final TrackingService trackingService;
+	private final ApplicationEventPublisher eventPublisher;
 
 	public OrderService(
 			OrderRepository orderRepository,
-			DispatchLifecycleService dispatchLifecycleService) {
+			DispatchLifecycleService dispatchLifecycleService,
+			TrackingService trackingService,
+			ApplicationEventPublisher eventPublisher) {
 		this.orderRepository = orderRepository;
 		this.dispatchLifecycleService = dispatchLifecycleService;
+		this.trackingService = trackingService;
+		this.eventPublisher = eventPublisher;
 	}
 
 	@Transactional
@@ -127,6 +137,7 @@ public class OrderService {
 		} else if (target.equals("DELIVERED")) {
 			dispatchLifecycleService.releaseCapacityForDeliveredOrder(orderId, order.riderId());
 		}
+		eventPublisher.publishEvent(new OrderStatusChanged(orderId, target, Instant.now()));
 		return new OrderResponse(order.id(), target, order.total());
 	}
 
@@ -143,9 +154,10 @@ public class OrderService {
 		List<OrderDetailsResponse.Item> items = orderRepository.findItems(orderId).stream()
 				.map(item -> new OrderDetailsResponse.Item(item.name(), item.quantity(), item.unitPrice()))
 				.toList();
+		Integer etaSeconds = trackingService.etaSeconds(trackingService.findOrder(orderId));
 		return new OrderDetailsResponse(
 				order.id(), order.status(), order.total(), order.paymentStatus(),
-				order.restaurantId(), order.customerId(), order.riderId(), items);
+				order.restaurantId(), order.customerId(), order.riderId(), etaSeconds, items);
 	}
 
 	private void authorizeTransitionActor(OrderRecord order, UUID actorId, boolean admin, String target) {

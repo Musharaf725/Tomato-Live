@@ -8,10 +8,12 @@ import java.time.Instant;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.time.Instant;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -20,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.tomatolive.common.api.ApiException;
 import com.tomatolive.orders.repo.OrderRepository;
 import com.tomatolive.orders.repo.OrderRepository.OrderRecord;
+import com.tomatolive.tracking.domain.TrackingEvents.OrderStatusChanged;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -34,13 +37,16 @@ public class PaymentWebhookService {
 	private final OrderRepository orderRepository;
 	private final ObjectMapper objectMapper;
 	private final byte[] webhookSecret;
+	private final ApplicationEventPublisher eventPublisher;
 
 	public PaymentWebhookService(
 			OrderRepository orderRepository,
 			ObjectMapper objectMapper,
+			ApplicationEventPublisher eventPublisher,
 			@Value("${app.payments.webhook-secret}") String webhookSecret) {
 		this.orderRepository = orderRepository;
 		this.objectMapper = objectMapper;
+		this.eventPublisher = eventPublisher;
 		this.webhookSecret = webhookSecret.getBytes(StandardCharsets.UTF_8);
 	}
 
@@ -98,6 +104,7 @@ public class PaymentWebhookService {
 			int updated = orderRepository.markPaidAndAcceptPlacedOrder(orderId);
 			if (updated > 0 && order.status().equals("PLACED")) {
 				orderRepository.insertHistory(orderId, "PLACED", "ACCEPTED", null);
+				eventPublisher.publishEvent(new OrderStatusChanged(orderId, "ACCEPTED", Instant.now()));
 			}
 		}
 		return "processed";

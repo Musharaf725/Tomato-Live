@@ -14,6 +14,7 @@ public record OrderDetailsResponse(
 		@JsonProperty("restaurant_id") UUID restaurantId,
 		@JsonProperty("customer_id") UUID customerId,
 		@JsonProperty("rider_id") UUID riderId,
+		@JsonProperty("eta_seconds") Integer etaSeconds,
 		List<Item> items) {
 
 	public record Item(String name, int quantity, @JsonProperty("unit_price") BigDecimal unitPrice) {

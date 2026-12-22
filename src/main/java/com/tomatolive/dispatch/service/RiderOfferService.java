@@ -2,7 +2,9 @@ package com.tomatolive.dispatch.service;
 
 import java.util.List;
 import java.util.UUID;
+import java.time.Instant;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -11,14 +13,17 @@ import com.tomatolive.common.api.ApiException;
 import com.tomatolive.dispatch.repo.DispatchRepository;
 import com.tomatolive.dispatch.repo.DispatchRepository.OfferRecord;
 import com.tomatolive.dispatch.repo.DispatchRepository.OfferSummary;
+import com.tomatolive.tracking.domain.TrackingEvents.RiderAssigned;
 
 @Service
 public class RiderOfferService {
 
 	private final DispatchRepository dispatchRepository;
+	private final ApplicationEventPublisher eventPublisher;
 
-	public RiderOfferService(DispatchRepository dispatchRepository) {
+	public RiderOfferService(DispatchRepository dispatchRepository, ApplicationEventPublisher eventPublisher) {
 		this.dispatchRepository = dispatchRepository;
+		this.eventPublisher = eventPublisher;
 	}
 
 	@Transactional(readOnly = true)
@@ -46,6 +51,7 @@ public class RiderOfferService {
 				throw new ApiException(HttpStatus.CONFLICT, "OFFER_CANCELLED",
 						"The order is no longer ready for this offer");
 			}
+			eventPublisher.publishEvent(new RiderAssigned(offer.orderId(), riderId, Instant.now()));
 			return;
 		}
 		throw offerConflict(findOwnedOffer(riderId, offerId));

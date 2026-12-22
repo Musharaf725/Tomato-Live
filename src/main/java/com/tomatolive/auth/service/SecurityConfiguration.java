@@ -29,6 +29,8 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
+import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.access.AccessDeniedHandler;
@@ -76,6 +78,24 @@ public class SecurityConfiguration {
 	}
 
 	@Bean
+	BearerTokenResolver bearerTokenResolver() {
+		DefaultBearerTokenResolver headerResolver = new DefaultBearerTokenResolver();
+		DefaultBearerTokenResolver queryResolver = new DefaultBearerTokenResolver();
+		queryResolver.setAllowUriQueryParameter(true);
+		return request -> {
+			String headerToken = headerResolver.resolve(request);
+			if (headerToken != null) {
+				return headerToken;
+			}
+			if ("GET".equals(request.getMethod())
+					&& request.getServletPath().matches("/api/orders/[^/]+/track")) {
+				return queryResolver.resolve(request);
+			}
+			return null;
+		};
+	}
+
+	@Bean
 	PasswordEncoder passwordEncoder() {
 		return new BCryptPasswordEncoder(12);
 	}
@@ -85,7 +105,8 @@ public class SecurityConfiguration {
 			HttpSecurity http,
 			ApiAuthenticationEntryPoint entryPoint,
 			ApiAccessDeniedHandler accessDeniedHandler,
-			JwtAuthenticationConverter jwtAuthenticationConverter) throws Exception {
+			JwtAuthenticationConverter jwtAuthenticationConverter,
+			BearerTokenResolver bearerTokenResolver) throws Exception {
 		http
 				.csrf(AbstractHttpConfigurer::disable)
 				.cors(Customizer.withDefaults())
@@ -118,6 +139,7 @@ public class SecurityConfiguration {
 						.anyRequest().authenticated())
 				.oauth2ResourceServer(resourceServer -> resourceServer
 						.authenticationEntryPoint(entryPoint)
+						.bearerTokenResolver(bearerTokenResolver)
 						.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)));
 		return http.build();
 	}

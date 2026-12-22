@@ -29,6 +29,11 @@ app:
     location-offline-seconds: ${LOCATION_OFFLINE_SECONDS:60}
     poll-ms: ${DISPATCH_POLL_MS:500}
     schedulers-enabled: ${SCHEDULERS_ENABLED:true}
+  tracking:
+    average-speed-kmh: ${AVERAGE_SPEED_KMH:20}
+    prep-buffer-seconds: ${PREP_BUFFER_SECONDS:60}
+    sse-timeout-ms: ${SSE_TIMEOUT_MS:1800000}
+    heartbeat-interval-ms: 15000
 
 springdoc:
   swagger-ui:
