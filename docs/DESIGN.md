@@ -5,14 +5,10 @@
 flowchart LR
   C[Clients / Tests] --> API[REST API + JWT]
   API --> PG[(PostgreSQL)]
-  API -->|location pings| R[(Redis GEO)]
-  API -->|order READY, after commit| Q[Redis Stream]
+  API -->|transactional outbox| Q[PostgreSQL outbox]
   Q --> D[Dispatch Worker]
-  D --> R
   D --> PG
-  D -->|events| P[Redis pub/sub]
-  API -->|status, location| P
-  P --> T[SSE Tracking + ETA]
+  API -->|events after commit| T[SSE Tracking + ETA]
 ```
 
 ## Order states
@@ -32,11 +28,11 @@ Customer may cancel in PLACED or ACCEPTED. Restaurant and admin may cancel befor
 ## Dispatch
 ```mermaid
 sequenceDiagram
-  participant Q as Redis Stream
+  participant Q as PostgreSQL outbox
   participant W as Worker
   participant DB as PostgreSQL
   participant R as Rider
-  Q->>W: order READY
+  Q->>W: claim with FOR UPDATE SKIP LOCKED
   W->>DB: reserve capacity + create offer (one transaction)
   R->>DB: accept (via API)
   W->>DB: on expiry, release capacity and offer next rider
@@ -49,5 +45,16 @@ sequenceDiagram
 - A periodic sweep re-queues READY orders that have no live offer.
 
 ## Locations
-Latest position in Redis GEO, last-seen time in a sorted set.
-Riders silent for 60 seconds are marked offline and excluded from search.
+Store the latest position in one PostgreSQL row per rider, updated with an
+upsert and a last-seen timestamp. Riders silent for 60 seconds are marked
+offline and excluded from search.
+
+## Persistence and events
+- PostgreSQL is the only persistence and queue technology; Redis is not used.
+- Queue work is represented by transactional outbox rows, claimed with
+  `FOR UPDATE SKIP LOCKED`; an outbox message is only visible after its
+  creating transaction commits.
+- SSE receives in-process events published after the database transaction
+  commits. Persisted state remains authoritative across instances and restarts.
+- Payment webhooks verify the HMAC over the exact raw request bytes. A unique
+  event ID prevents duplicate side effects.

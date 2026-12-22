@@ -3,7 +3,7 @@
 `docs/brief.md` is the source of truth. `docs/DESIGN.md` records our decisions.
 
 ## Stack
-Java 17, latest stable Spring Boot 4.x, Maven wrapper, PostgreSQL, Flyway, Redis (Upstash, TLS), JWT.
+Java 17, latest stable Spring Boot 4.x, Maven wrapper, PostgreSQL, Flyway, JWT.
 No Docker on the developer machine and no Testcontainers.
 
 ## Structure
@@ -27,6 +27,6 @@ Package by module under `com.tomatolive`. Inside a module use `api` (controllers
 ## Working style
 - Do only the current phase. Show a short plan before editing.
 - Every feature ships with tests. Never weaken or delete a test to make it pass.
-- Integration tests use the test database and a test Redis key prefix only.
+- Integration tests use the test database only.
 - After changes, run `./mvnw verify` and report the real output.
 - Add each prompt and its outcome to `PROMPTS.md`.

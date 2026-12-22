@@ -234,8 +234,8 @@ class PhaseOneIntegrationTests {
 		mockMvc.perform(post("/api/payments/webhook")
 						.contentType(MediaType.APPLICATION_JSON)
 						.content("{}"))
-				.andExpect(status().isNotFound())
-				.andExpect(jsonPath("$.error.code").value("not_found"))
+				.andExpect(status().isBadRequest())
+				.andExpect(jsonPath("$.error.code").value("MALFORMED_SIGNATURE"))
 				.andExpect(jsonPath("$.error.details").isMap())
 				.andExpect(jsonPath("$.trace").doesNotExist());
 
