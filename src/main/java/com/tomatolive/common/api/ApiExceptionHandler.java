@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.ErrorResponseException;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -93,6 +94,12 @@ public class ApiExceptionHandler {
 		String message = status == HttpStatus.NOT_FOUND
 				? "Resource not found" : "The request could not be completed";
 		return ResponseEntity.status(status).body(ApiErrorResponse.of(code, message));
+	}
+
+	@ExceptionHandler(NoResourceFoundException.class)
+	public ResponseEntity<ApiErrorResponse> handleMissingResource(NoResourceFoundException exception) {
+		return ResponseEntity.status(HttpStatus.NOT_FOUND)
+				.body(ApiErrorResponse.of("not_found", "Resource not found"));
 	}
 
 	@ExceptionHandler(Exception.class)

@@ -239,7 +239,9 @@ class PhaseOneIntegrationTests {
 				.andExpect(jsonPath("$.error.details").isMap())
 				.andExpect(jsonPath("$.trace").doesNotExist());
 
-		mockMvc.perform(get("/route-that-does-not-exist"))
+		String adminToken = login(ADMIN_EMAIL, ADMIN_PASSWORD);
+		mockMvc.perform(get("/route-that-does-not-exist")
+						.header("Authorization", "Bearer " + adminToken))
 				.andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.error.code").value("not_found"))
 				.andExpect(jsonPath("$.error.details").isMap())

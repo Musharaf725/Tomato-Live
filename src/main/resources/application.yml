@@ -7,9 +7,7 @@ spring:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
-  data:
-    redis:
-      url: ${REDIS_URL}
+  # Redis is not used in Phase 1; leave auto-configured clients disconnected until a later phase.
   jpa:
     hibernate:
       ddl-auto: validate
@@ -32,3 +30,8 @@ app:
 springdoc:
   swagger-ui:
     path: /docs
+
+management:
+  health:
+    redis:
+      enabled: false
