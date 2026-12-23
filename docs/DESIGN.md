@@ -143,3 +143,21 @@ decision and, if promises become per-order, a schema migration.
   out.
 - Payment webhooks verify the HMAC over the exact raw request bytes. A unique
   event ID prevents duplicate side effects.
+
+## Deployment
+The production image is a two-stage Java 17 build and runs the packaged
+application as a non-root user. The server binds to Render's `PORT`, Hikari
+uses an environment-configurable maximum pool size and a 10-second connection
+timeout, and health responses expose component status without health details.
+JWT and webhook secrets are required at startup; the JWT key must contain at
+least 32 characters. Flyway applies schema changes on each startup, and admin
+seeding is idempotent for an existing admin account.
+
+Production currently runs one application instance because live SSE
+subscribers are held in process memory. Forwarded headers are interpreted by
+Spring, and the tracking response sets `X-Accel-Buffering: no` while emitting
+15-second heartbeats to prevent proxy buffering and idle timeouts.
+
+The dependency-free Java 17 simulator is a local integration/load tool. It
+only accepts loopback `BASE_URL` values and limits actor/order counts, so it
+cannot be used to generate load against a remote deployment.

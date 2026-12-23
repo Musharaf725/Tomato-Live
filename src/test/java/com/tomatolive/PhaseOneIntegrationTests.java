@@ -41,7 +41,7 @@ import com.tomatolive.restaurant.repo.RestaurantProfileRepository;
 @Import(PhaseOneIntegrationTests.AdminOnlyProbe.class)
 class PhaseOneIntegrationTests {
 
-	private static final String ADMIN_EMAIL = "phase1-admin@example.test";
+	private static final String ADMIN_EMAIL = "phase1-admin-" + UUID.randomUUID() + "@example.test";
 	private static final String ADMIN_PASSWORD = UUID.randomUUID().toString() + "aA1!";
 
 	@DynamicPropertySource

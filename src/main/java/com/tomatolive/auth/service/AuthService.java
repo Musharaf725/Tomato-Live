@@ -91,7 +91,6 @@ public class AuthService {
 			if (existing.getRole() != UserRole.ADMIN) {
 				throw new IllegalStateException("Configured admin email is already assigned to a non-admin account");
 			}
-			existing.changePasswordHash(passwordEncoder.encode(password));
 			return;
 		}
 		userRepository.save(new UserAccount(

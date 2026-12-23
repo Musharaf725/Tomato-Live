@@ -2,6 +2,8 @@ package com.tomatolive.tracking.api;
 
 import java.util.UUID;
 
+import jakarta.servlet.http.HttpServletResponse;
+
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -25,7 +27,9 @@ public class OrderTrackingController {
 	@GetMapping(produces = "text/event-stream")
 	public SseEmitter track(
 			@AuthenticationPrincipal Jwt jwt,
-			@PathVariable UUID id) {
+			@PathVariable UUID id,
+			HttpServletResponse response) {
+		response.setHeader("X-Accel-Buffering", "no");
 		return trackingService.subscribe(
 				id,
 				UUID.fromString(jwt.getSubject()),

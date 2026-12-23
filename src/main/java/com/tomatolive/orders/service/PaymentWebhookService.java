@@ -14,12 +14,12 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.tomatolive.common.api.ApiException;
+import com.tomatolive.auth.service.RequiredSecrets;
 import com.tomatolive.orders.repo.OrderRepository;
 import com.tomatolive.orders.repo.OrderRepository.OrderRecord;
 import com.tomatolive.tracking.domain.TrackingEvents.OrderStatusChanged;
@@ -43,11 +43,11 @@ public class PaymentWebhookService {
 			OrderRepository orderRepository,
 			ObjectMapper objectMapper,
 			ApplicationEventPublisher eventPublisher,
-			@Value("${app.payments.webhook-secret}") String webhookSecret) {
+			RequiredSecrets requiredSecrets) {
 		this.orderRepository = orderRepository;
 		this.objectMapper = objectMapper;
 		this.eventPublisher = eventPublisher;
-		this.webhookSecret = webhookSecret.getBytes(StandardCharsets.UTF_8);
+		this.webhookSecret = requiredSecrets.webhookSecret().getBytes(StandardCharsets.UTF_8);
 	}
 
 	@Transactional

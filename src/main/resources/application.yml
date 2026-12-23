@@ -7,20 +7,37 @@ spring:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:10}
+      connection-timeout: 10000
   jpa:
     hibernate:
       ddl-auto: validate
   flyway:
     enabled: true
 
+server:
+  port: ${PORT:8080}
+  forward-headers-strategy: framework
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      show-components: always
+
 app:
   security:
-    jwt-secret: ${JWT_SECRET}
+    jwt-secret: ${JWT_SECRET:}
   admin:
     email: ${ADMIN_EMAIL:}
     password: ${ADMIN_PASSWORD:}
   payments:
-    webhook-secret: ${WEBHOOK_SECRET}
+    webhook-secret: ${WEBHOOK_SECRET:}
   eval:
     enabled: ${EVAL_ENABLED:false}
   dispatch:

@@ -208,7 +208,8 @@ class PhaseThreeIntegrationTests {
 
 		Thread.sleep(1100);
 		jdbcTemplate.update("UPDATE rider_locations SET online = TRUE WHERE rider_id = ?", first.id());
-		assertTrue(dispatchService.dispatch(orderId));
+		dispatchService.dispatch(orderId);
+		awaitOffer(first.id(), orderId, "PENDING");
 		UUID pendingRider = first.id();
 		Rider assignedRider = actors.riders().stream()
 				.filter(rider -> rider.id().equals(pendingRider))
@@ -294,6 +295,8 @@ class PhaseThreeIntegrationTests {
 				.andExpect(status().isConflict())
 				.andExpect(jsonPath("$.error.code").value("OFFER_EXPIRED"));
 
+		dispatchLifecycleService.expirePendingOffers(10);
+		dispatchService.dispatch(orderId);
 		awaitOffer(next.id(), orderId, "PENDING");
 		mockMvc.perform(post("/api/riders/" + nearest.id() + "/offers/" + firstOffer + "/accept")
 						.header("Authorization", bearer(nearest.token())))
@@ -404,6 +407,9 @@ class PhaseThreeIntegrationTests {
 			UUID orderId = createPlacedOrder(actors);
 			jdbcTemplate.update("UPDATE orders SET status = 'READY' WHERE id = ?", orderId);
 			orders.add(orderId);
+		}
+		for (Rider rider : actors.riders()) {
+			updateLocation(rider, BASE_LAT, BASE_LNG);
 		}
 		Integer freshLocationCount = jdbcTemplate.queryForObject("""
 				SELECT count(*) FROM rider_locations

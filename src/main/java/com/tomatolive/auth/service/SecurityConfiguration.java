@@ -10,7 +10,6 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.nimbusds.jose.proc.SecurityContext;
 
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -45,11 +44,9 @@ import jakarta.servlet.http.HttpServletResponse;
 public class SecurityConfiguration {
 
 	@Bean
-	SecretKey jwtSecretKey(@Value("${app.security.jwt-secret}") String secret) {
+	SecretKey jwtSecretKey(RequiredSecrets secrets) {
+		String secret = secrets.jwtSecret();
 		byte[] secretBytes = secret.getBytes(StandardCharsets.UTF_8);
-		if (secretBytes.length < 32) {
-			throw new IllegalArgumentException("JWT_SECRET must be at least 32 bytes for HS256");
-		}
 		return new SecretKeySpec(secretBytes, "HmacSHA256");
 	}
 
