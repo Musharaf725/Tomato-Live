@@ -19,9 +19,17 @@ import com.tomatolive.common.api.ApiException;
 import com.tomatolive.dispatch.service.RiderLocationService;
 import com.tomatolive.dispatch.service.RiderOfferService;
 import com.tomatolive.rider.api.RiderOfferResponse.Offer;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
 
 @RestController
 @RequestMapping("/api/riders/{id}")
+@Tag(name = "Riders")
 public class RiderController {
 
 	private final RiderLocationService locationService;
@@ -33,6 +41,17 @@ public class RiderController {
 	}
 
 	@PostMapping("/location")
+	@Operation(summary = "Update a rider's current location",
+			description = "Allowed to the RIDER whose ID is in the path or an ADMIN. Stores the latest coordinates and marks the rider online.",
+			security = @SecurityRequirement(name = "bearerAuth"))
+	@ApiResponse(responseCode = "200", description = "Location accepted",
+			content = @Content(mediaType = "application/json",
+					schema = @Schema(implementation = RiderLocationResponse.class),
+					examples = @ExampleObject(value = "{\"status\":\"ok\"}")))
+	@io.swagger.v3.oas.annotations.parameters.RequestBody(
+			content = @Content(mediaType = "application/json",
+					schema = @Schema(implementation = RiderLocationRequest.class),
+					examples = @ExampleObject(value = "{\"lat\":37.7749,\"lng\":-122.4194}")))
 	public RiderLocationResponse updateLocation(
 			@AuthenticationPrincipal Jwt jwt,
 			@PathVariable UUID id,
@@ -43,6 +62,14 @@ public class RiderController {
 	}
 
 	@GetMapping("/offers")
+	@Operation(summary = "List pending rider offers",
+			description = "Allowed to the RIDER whose ID is in the path or an ADMIN. Returns only offers that are pending and not expired.",
+			tags = {"Dispatch"},
+			security = @SecurityRequirement(name = "bearerAuth"))
+	@ApiResponse(responseCode = "200", description = "Current offers",
+			content = @Content(mediaType = "application/json",
+					schema = @Schema(implementation = RiderOfferResponse.class),
+					examples = @ExampleObject(value = "{\"offers\":[{\"offer_id\":\"cccccccc-dddd-4eee-8fff-000000000001\",\"order_id\":\"11111111-2222-4333-8444-555555555555\"}]}")))
 	public RiderOfferResponse getOffers(
 			@AuthenticationPrincipal Jwt jwt,
 			@PathVariable UUID id) {
@@ -53,6 +80,14 @@ public class RiderController {
 	}
 
 	@PostMapping("/offers/{offerId}/accept")
+	@Operation(summary = "Accept a dispatch offer",
+			description = "RIDER whose ID is in the path only. The offer must still be pending and unexpired. A successful response assigns the order; repeating an already successful acceptance is idempotent. Expired, cancelled, or otherwise non-pending offers return 409.",
+			tags = {"Dispatch"},
+			security = @SecurityRequirement(name = "bearerAuth"))
+	@ApiResponse(responseCode = "200", description = "Offer accepted",
+			content = @Content(mediaType = "application/json",
+					schema = @Schema(implementation = RiderOfferActionResponse.class),
+					examples = @ExampleObject(value = "{\"status\":\"accepted\"}")))
 	public RiderOfferActionResponse acceptOffer(
 			@AuthenticationPrincipal Jwt jwt,
 			@PathVariable UUID id,
@@ -63,6 +98,14 @@ public class RiderController {
 	}
 
 	@PostMapping("/offers/{offerId}/reject")
+	@Operation(summary = "Reject a dispatch offer",
+			description = "RIDER whose ID is in the path only. Rejecting releases reserved capacity and schedules the READY order for another dispatch attempt.",
+			tags = {"Dispatch"},
+			security = @SecurityRequirement(name = "bearerAuth"))
+	@ApiResponse(responseCode = "200", description = "Offer rejected",
+			content = @Content(mediaType = "application/json",
+					schema = @Schema(implementation = RiderOfferActionResponse.class),
+					examples = @ExampleObject(value = "{\"status\":\"rejected\"}")))
 	public RiderOfferActionResponse rejectOffer(
 			@AuthenticationPrincipal Jwt jwt,
 			@PathVariable UUID id,

@@ -79,6 +79,27 @@ class DeploymentReadinessTests {
 	}
 
 	@Test
+	void openApiDocumentIncludesSecurityEndpointContractsAndErrors() throws Exception {
+		HttpResponse<String> response = get("/v3/api-docs");
+		assertEquals(200, response.statusCode(), response.body());
+		assertTrue(response.body().contains("\"title\":\"Tomato Live API\""));
+		assertTrue(response.body().contains("\"bearerAuth\""));
+		assertTrue(response.body().contains("\"/api/orders\""));
+		assertTrue(response.body().contains("Idempotent-Replay"));
+		assertTrue(response.body().contains("X-Signature"));
+		assertTrue(response.body().contains("\"text/event-stream\""));
+		assertTrue(response.body().contains("OFFER_EXPIRED"));
+		assertTrue(response.body().contains("\"ApiErrorResponse\""));
+		assertTrue(response.body().contains("\"Eval\""));
+		for (String status : List.of("400", "401", "403", "404", "409", "422")) {
+			assertTrue(response.body().contains("\"" + status + "\""), "Missing documented HTTP " + status);
+		}
+		for (String tag : List.of("Auth", "Orders", "Riders", "Dispatch", "Tracking", "Payments", "Support")) {
+			assertTrue(response.body().contains("\"name\":\"" + tag + "\""), "Missing OpenAPI tag " + tag);
+		}
+	}
+
+	@Test
 	void evalActorsSeedFreshOnlineRiderLocations() throws Exception {
 		HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/eval/actors"))
 				.header("Content-Type", "application/json")
