@@ -1,6 +1,7 @@
 package com.tomatolive;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -47,6 +48,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import com.tomatolive.dispatch.repo.DispatchRepository;
+import com.tomatolive.dispatch.service.DispatchLifecycleService;
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -64,6 +66,7 @@ class PhaseThreeIntegrationTests {
 		registry.add("app.dispatch.offer-ttl-seconds", () -> 10);
 		registry.add("app.dispatch.location-offline-seconds", () -> 60);
 		registry.add("app.dispatch.radius-km", () -> 5);
+		registry.add("app.dispatch.reoffer-cooldown-seconds", () -> 1);
 		registry.add("app.eval.enabled", () -> true);
 		registry.add("app.payments.webhook-secret", () -> WEBHOOK_SECRET);
 	}
@@ -85,6 +88,9 @@ class PhaseThreeIntegrationTests {
 
 	@Autowired
 	private DispatchRepository dispatchRepository;
+
+	@Autowired
+	private DispatchLifecycleService dispatchLifecycleService;
 
 	@BeforeAll
 	void resetPreviousDispatchTestWork() {
@@ -126,6 +132,98 @@ class PhaseThreeIntegrationTests {
 				.andExpect(jsonPath("$.offers[0].offer_id").exists())
 				.andExpect(jsonPath("$.offers[0].order_id").value(orderId.toString()))
 				.andExpect(jsonPath("$.offers[0].expires_at").doesNotExist());
+	}
+
+	@Test
+	void searchesPastTenNearestRidersAtCapacity() throws Exception {
+		Actors actors = createActors(11, 1);
+		for (int index = 0; index < 10; index++) {
+			Rider full = actors.riders().get(index);
+			updateLocation(full, BASE_LAT + (index + 1) * 0.00001, BASE_LNG);
+			jdbcTemplate.update("UPDATE riders SET active_count = capacity WHERE id = ?", full.id());
+		}
+		Rider available = actors.riders().get(10);
+		updateLocation(available, BASE_LAT + 0.001, BASE_LNG);
+
+		UUID orderId = createReadyOrder(actors);
+		awaitOffer(available.id(), orderId, "PENDING");
+		assertEquals(0, actors.riders().subList(0, 10).stream()
+				.mapToInt(rider -> offerCount(rider.id(), orderId)).sum());
+	}
+
+	@Test
+	void reoffersExpiredRiderOnlyAfterCooldown() throws Exception {
+		Actors actors = createActors(1, 1);
+		Rider rider = actors.riders().get(0);
+		UUID orderId = createReadyOrder(actors);
+		awaitOffer(rider.id(), orderId, "PENDING");
+		UUID firstOffer = offerId(rider.id(), orderId);
+		expireOfferNow(firstOffer);
+		dispatchLifecycleService.expirePendingOffers(10);
+		assertEquals("EXPIRED", offerStatus(firstOffer));
+
+		assertEquals(0, liveOfferCount(orderId));
+		assertFalse(dispatchService.dispatch(orderId), "an expired rider must remain in cooldown");
+		assertEquals(1, offerCount(rider.id(), orderId));
+
+		Awaitility.await().atMost(Duration.ofSeconds(5)).until(() ->
+				offerCount(rider.id(), orderId) == 2 || dispatchService.dispatch(orderId));
+		assertEquals(2, offerCount(rider.id(), orderId),
+				"the rider should be offered the order after cooldown");
+		assertEquals(1, liveOfferCount(orderId));
+	}
+
+	@Test
+	void orderIsAssignedAfterEveryRiderOfferExpires() throws Exception {
+		Actors actors = createActors(2, 1);
+		Rider first = actors.riders().get(0);
+		Rider second = actors.riders().get(1);
+		updateLocation(first, BASE_LAT + 0.0001, BASE_LNG);
+		updateLocation(second, BASE_LAT + 0.001, BASE_LNG);
+		UUID orderId = createReadyOrder(actors);
+
+		awaitOffer(first.id(), orderId, "PENDING");
+		UUID firstOffer = offerId(first.id(), orderId);
+		expireOfferNow(firstOffer);
+		dispatchLifecycleService.expirePendingOffers(10);
+		jdbcTemplate.update("UPDATE rider_locations SET online = FALSE WHERE rider_id = ?", first.id());
+		awaitOffer(second.id(), orderId, "PENDING");
+
+		UUID secondOffer = pendingOfferId(second.id(), orderId);
+		expireOfferNow(secondOffer);
+		dispatchLifecycleService.expirePendingOffers(10);
+		jdbcTemplate.update("""
+				UPDATE rider_locations SET online = FALSE
+				WHERE rider_id IN (?, ?)
+				""", first.id(), second.id());
+		assertEquals("EXPIRED", offerStatus(firstOffer));
+		assertEquals("EXPIRED", offerStatus(secondOffer));
+		assertEquals(2, jdbcTemplate.queryForObject("""
+				SELECT count(DISTINCT rider_id) FROM dispatch_offers
+				WHERE order_id = ? AND status = 'EXPIRED'
+				""", Integer.class, orderId));
+		assertEquals(0, liveOfferCount(orderId));
+		assertEquals(0, riderActiveCount(first.id()));
+		assertEquals(0, riderActiveCount(second.id()));
+
+		Thread.sleep(1100);
+		jdbcTemplate.update("UPDATE rider_locations SET online = TRUE WHERE rider_id = ?", first.id());
+		assertTrue(dispatchService.dispatch(orderId));
+		UUID pendingRider = first.id();
+		Rider assignedRider = actors.riders().stream()
+				.filter(rider -> rider.id().equals(pendingRider))
+				.findFirst().orElseThrow();
+		UUID pendingOffer = pendingOfferId(pendingRider, orderId);
+		mockMvc.perform(post("/api/riders/" + pendingRider + "/offers/" + pendingOffer + "/accept")
+						.header("Authorization", bearer(assignedRider.token())))
+				.andExpect(status().isOk());
+		assertEquals(1, jdbcTemplate.queryForObject("""
+				SELECT count(*) FROM dispatch_offers
+				WHERE order_id = ? AND status = 'ACCEPTED'
+				""", Integer.class, orderId));
+		assertEquals(1, jdbcTemplate.queryForObject(
+				"SELECT count(*) FROM orders WHERE id = ? AND rider_id IS NOT NULL",
+				Integer.class, orderId));
 	}
 
 	@Test
@@ -299,10 +397,10 @@ class PhaseThreeIntegrationTests {
 	}
 
 	@Test
-	void thirtyConcurrentOrdersNeverExceedRiderCapacityOrDoubleOfferOrders() throws Exception {
-		Actors actors = createActors(5, 2);
+	void fortyConcurrentOrdersNeverExceedCapacityOrDoubleAssign() throws Exception {
+		Actors actors = createActors(10, 2);
 		List<UUID> orders = new ArrayList<>();
-		for (int index = 0; index < 30; index++) {
+		for (int index = 0; index < 40; index++) {
 			UUID orderId = createPlacedOrder(actors);
 			jdbcTemplate.update("UPDATE orders SET status = 'READY' WHERE id = ?", orderId);
 			orders.add(orderId);
@@ -313,15 +411,15 @@ class PhaseThreeIntegrationTests {
 					AND updated_at > CURRENT_TIMESTAMP - INTERVAL '60 seconds'
 				""".formatted(placeholders(actors.riders().size())), Integer.class,
 				riderIds(actors.riders()));
-		assertEquals(5, freshLocationCount, jdbcTemplate.queryForList("""
+		assertEquals(10, freshLocationCount, jdbcTemplate.queryForList("""
 				SELECT rider_id, online, updated_at, CURRENT_TIMESTAMP - updated_at AS age
 				FROM rider_locations WHERE rider_id IN (%s)
 				""".formatted(placeholders(actors.riders().size())), riderIds(actors.riders())).toString());
-		assertEquals(5, dispatchRepository.findNearbyUntriedRiders(
-				orders.get(0), BASE_LAT, BASE_LNG, 5, 60).size());
+		assertEquals(10, dispatchRepository.findNearbyUntriedRiders(
+				orders.get(0), BASE_LAT, BASE_LNG, 5, 60, 1).size());
 
-		ExecutorService executor = Executors.newFixedThreadPool(30);
-		CountDownLatch ready = new CountDownLatch(30);
+		ExecutorService executor = Executors.newFixedThreadPool(40);
+		CountDownLatch ready = new CountDownLatch(40);
 		CountDownLatch start = new CountDownLatch(1);
 		try {
 			List<CompletableFuture<Boolean>> calls = new ArrayList<>();
@@ -354,15 +452,78 @@ class PhaseThreeIntegrationTests {
 					GROUP BY order_id HAVING count(*) > 1
 				) duplicate_offers
 				""".formatted(placeholders(orders.size())), Integer.class, orders.toArray()));
-		assertEquals(10, jdbcTemplate.queryForObject("""
+		List<OfferAssignment> offered = jdbcTemplate.query("""
+				SELECT id, rider_id FROM dispatch_offers
+				WHERE order_id IN (%s) AND status = 'PENDING'
+				""".formatted(placeholders(orders.size())), (rs, row) -> new OfferAssignment(
+				rs.getObject("id", UUID.class),
+				rs.getObject("rider_id", UUID.class)), orders.toArray());
+		assertEquals(20, offered.size());
+		ExecutorService acceptExecutor = Executors.newFixedThreadPool(offered.size());
+		CountDownLatch acceptReady = new CountDownLatch(offered.size());
+		CountDownLatch acceptStart = new CountDownLatch(1);
+		try {
+			List<CompletableFuture<Integer>> accepts = offered.stream()
+					.map(offer -> CompletableFuture.supplyAsync(() -> {
+						Rider rider = actors.riders().stream()
+								.filter(candidate -> candidate.id().equals(offer.riderId()))
+								.findFirst().orElseThrow();
+						acceptReady.countDown();
+						try {
+							assertTrue(acceptStart.await(10, TimeUnit.SECONDS));
+							return mockMvc.perform(post("/api/riders/" + rider.id()
+											+ "/offers/" + offer.offerId() + "/accept")
+											.header("Authorization", bearer(rider.token())))
+									.andReturn().getResponse().getStatus();
+						} catch (Exception exception) {
+							throw new IllegalStateException(exception);
+						}
+					}, acceptExecutor))
+					.toList();
+			assertTrue(acceptReady.await(10, TimeUnit.SECONDS));
+			acceptStart.countDown();
+			assertEquals(offered.size(), accepts.stream()
+					.map(CompletableFuture::join)
+					.filter(statusCode -> statusCode == 200)
+					.count());
+		} finally {
+			acceptExecutor.shutdownNow();
+		}
+		assertEquals(0, jdbcTemplate.queryForObject("""
+				SELECT count(*) FROM riders rider
+				WHERE rider.id IN (%s)
+					AND rider.active_count <> (
+						SELECT count(*) FROM dispatch_offers offer
+						WHERE offer.rider_id = rider.id AND offer.status IN ('PENDING', 'ACCEPTED')
+					)
+				""".formatted(placeholders(actors.riders().size())), Integer.class,
+				riderIds(actors.riders())));
+		assertEquals(0, jdbcTemplate.queryForObject("""
+				SELECT count(*) FROM riders
+				WHERE id IN (%s) AND active_count > capacity
+				""".formatted(placeholders(actors.riders().size())), Integer.class,
+				riderIds(actors.riders())));
+		assertEquals(0, jdbcTemplate.queryForObject("""
+				SELECT count(*) FROM orders order_row
+				WHERE order_row.id IN (%s) AND order_row.rider_id IS NOT NULL
+					AND (SELECT count(*) FROM dispatch_offers offer
+						WHERE offer.order_id = order_row.id AND offer.status = 'ACCEPTED') <> 1
+				""".formatted(placeholders(orders.size())), Integer.class, orders.toArray()));
+		assertEquals(20, jdbcTemplate.queryForObject("""
+				SELECT count(*) FROM orders WHERE id IN (%s) AND rider_id IS NOT NULL
+				""".formatted(placeholders(orders.size())), Integer.class, orders.toArray()));
+		assertEquals(0, jdbcTemplate.queryForObject("""
+				SELECT count(*) FROM (
+					SELECT order_id FROM dispatch_offers
+					WHERE order_id IN (%s) AND status = 'ACCEPTED'
+					GROUP BY order_id HAVING count(*) > 1
+				) multiply_assigned
+				""".formatted(placeholders(orders.size())), Integer.class, orders.toArray()));
+		assertEquals(20, jdbcTemplate.queryForObject("""
 				SELECT count(*) FROM dispatch_offers
-				WHERE order_id IN (%s) AND status IN ('PENDING', 'ACCEPTED')
+				WHERE order_id IN (%s) AND status = 'ACCEPTED'
 				""".formatted(placeholders(orders.size())), Integer.class, orders.toArray()),
-				"offer statuses=" + jdbcTemplate.queryForList("""
-						SELECT status, count(*) FROM dispatch_offers
-						WHERE order_id IN (%s) GROUP BY status
-						""".formatted(placeholders(orders.size())), orders.toArray())
-						+ "; riders=" + jdbcTemplate.queryForList("""
+				"riders=" + jdbcTemplate.queryForList("""
 								SELECT id, active_count, capacity FROM riders WHERE id IN (%s)
 								""".formatted(placeholders(actors.riders().size())), riderIds(actors.riders())));
 	}
@@ -539,6 +700,15 @@ class PhaseThreeIntegrationTests {
 						""", Integer.class, riderId, orderId, expectedStatus)));
 	}
 
+	private void expireOfferNow(UUID offerId) {
+		jdbcTemplate.update("""
+				UPDATE dispatch_offers
+				SET expires_at = clock_timestamp() - INTERVAL '1 second',
+					created_at = clock_timestamp()
+				WHERE id = ?
+				""", offerId);
+	}
+
 	private int offerCount(UUID riderId, UUID orderId) {
 		return jdbcTemplate.queryForObject("""
 				SELECT count(*) FROM dispatch_offers
@@ -556,6 +726,14 @@ class PhaseThreeIntegrationTests {
 	private UUID offerId(UUID riderId, UUID orderId) {
 		return jdbcTemplate.queryForObject("""
 				SELECT id FROM dispatch_offers WHERE rider_id = ? AND order_id = ?
+				""", UUID.class, riderId, orderId);
+	}
+
+	private UUID pendingOfferId(UUID riderId, UUID orderId) {
+		return jdbcTemplate.queryForObject("""
+				SELECT id FROM dispatch_offers
+				WHERE rider_id = ? AND order_id = ? AND status = 'PENDING'
+				ORDER BY created_at DESC LIMIT 1
 				""", UUID.class, riderId, orderId);
 	}
 
@@ -633,6 +811,9 @@ class PhaseThreeIntegrationTests {
 	}
 
 	private record Rider(UUID id, String token) {
+	}
+
+	private record OfferAssignment(UUID offerId, UUID riderId) {
 	}
 
 	private record Actors(

@@ -40,9 +40,19 @@ sequenceDiagram
 - Capacity is reserved when the offer is created, with a conditional update
   (`active_count < capacity`), and released on expiry, rejection, cancellation or delivery.
 - A partial unique index allows one PENDING or ACCEPTED offer per order.
+  Historical offers can repeat for the same rider/order after expiration or
+  cancellation; rejected riders are skipped permanently for that order, and
+  recently offered riders are skipped for
+  `DISPATCH_REOFFER_COOLDOWN_SECONDS` (default 120 seconds).
 - Accept succeeds only if the offer is PENDING and not expired, otherwise 409.
 - Offer expiry is stored in PostgreSQL, so restarts do not lose timeouts.
 - A periodic sweep re-queues READY orders that have no live offer.
+- Candidate selection filters riders whose `active_count` has reached capacity;
+  the conditional capacity reservation remains the concurrency safety check.
+- Expiration, rejection, cancellation, and capacity release follow one lock
+  order: order row, offer row(s), then rider row. Offer-expiry comparisons use
+  PostgreSQL `clock_timestamp()` so a long transaction cannot accept a stale
+  offer based on its transaction start time.
 - Dispatch runs only from the transactional outbox worker or scheduled
   recovery sweeper, never in an HTTP request.
 

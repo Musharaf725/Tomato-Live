@@ -63,7 +63,7 @@ public class EvalActorService {
 		riderRepository.saveAllAndFlush(riders.stream()
 				.map(user -> new RiderProfile(user, request.riderCapacity(), near.lat(), near.lng()))
 				.toList());
-		riders.forEach(user -> dispatchRepository.seedLocation(user.getId(), near.lat(), near.lng()));
+		riders.forEach(user -> dispatchRepository.upsertLocation(user.getId(), near.lat(), near.lng()));
 		restaurantRepository.saveAll(restaurants.stream()
 				.map(user -> new RestaurantProfile(user, near.lat(), near.lng()))
 				.toList());

@@ -60,6 +60,10 @@ public class RiderOfferService {
 	@Transactional
 	public void reject(UUID riderId, UUID offerId) {
 		OfferRecord offer = findOwnedOffer(riderId, offerId);
+		if (dispatchRepository.lockOrderForOffer(offer.orderId()) == null) {
+			throw offerConflict(offer);
+		}
+		offer = findOwnedOffer(riderId, offerId);
 		if (dispatchRepository.rejectOffer(offerId, riderId) == 1) {
 			dispatchRepository.releaseCapacity(riderId, 1);
 			dispatchRepository.enqueueReadyOrder(offer.orderId());

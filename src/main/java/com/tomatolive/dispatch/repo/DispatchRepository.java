@@ -24,16 +24,6 @@ public class DispatchRepository {
 		this.jdbcTemplate = jdbcTemplate;
 	}
 
-	public void seedLocation(UUID riderId, double lat, double lng) {
-		jdbcTemplate.update("""
-				INSERT INTO rider_locations (rider_id, lat, lng, updated_at, online)
-				SELECT id, ?, ?, CURRENT_TIMESTAMP, TRUE FROM riders WHERE id = ?
-				ON CONFLICT (rider_id) DO UPDATE
-				SET lat = EXCLUDED.lat, lng = EXCLUDED.lng,
-					updated_at = CURRENT_TIMESTAMP, online = TRUE
-				""", lat, lng, riderId);
-	}
-
 	public int upsertLocation(UUID riderId, double lat, double lng) {
 		return jdbcTemplate.update("""
 				INSERT INTO rider_locations (rider_id, lat, lng, updated_at, online)
@@ -99,7 +89,8 @@ public class DispatchRepository {
 			double restaurantLat,
 			double restaurantLng,
 			double radiusKm,
-			int offlineSeconds) {
+			int offlineSeconds,
+			int reofferCooldownSeconds) {
 		double latDelta = radiusKm / 111.32;
 		double minLat = Math.max(-90.0, restaurantLat - latDelta);
 		double maxLat = Math.min(90.0, restaurantLat + latDelta);
@@ -134,10 +125,14 @@ public class DispatchRepository {
 					WHERE location.online = TRUE
 						AND location.updated_at > CURRENT_TIMESTAMP - (? * INTERVAL '1 second')
 						AND location.lat BETWEEN ? AND ?
+						AND rider.active_count < rider.capacity
 						%s
 						AND NOT EXISTS (
 							SELECT 1 FROM dispatch_offers previous
 							WHERE previous.order_id = ? AND previous.rider_id = location.rider_id
+								AND (previous.status = 'REJECTED'
+									OR previous.created_at > clock_timestamp()
+										- (? * INTERVAL '1 second'))
 						)
 				)
 				SELECT rider_id
@@ -151,6 +146,7 @@ public class DispatchRepository {
 				offlineSeconds, minLat, maxLat));
 		arguments.addAll(longitudeArguments);
 		arguments.add(orderId);
+		arguments.add(reofferCooldownSeconds);
 		arguments.add(radiusKm);
 		return jdbcTemplate.query(sql,
 				(rs, row) -> rs.getObject("rider_id", UUID.class), arguments.toArray());
@@ -162,16 +158,6 @@ public class DispatchRepository {
 				SET active_count = active_count + 1
 				WHERE id = ? AND active_count < capacity
 				""", riderId);
-	}
-
-	public boolean hasAcceptedOffer(UUID orderId, UUID riderId) {
-		Boolean exists = jdbcTemplate.queryForObject("""
-				SELECT EXISTS (
-					SELECT 1 FROM dispatch_offers
-					WHERE order_id = ? AND rider_id = ? AND status = 'ACCEPTED'
-				)
-				""", Boolean.class, orderId, riderId);
-		return Boolean.TRUE.equals(exists);
 	}
 
 	public void releaseCapacity(UUID riderId, int count) {
@@ -196,7 +182,7 @@ public class DispatchRepository {
 		return jdbcTemplate.query("""
 				SELECT id, order_id
 				FROM dispatch_offers
-				WHERE rider_id = ? AND status = 'PENDING' AND expires_at > CURRENT_TIMESTAMP
+				WHERE rider_id = ? AND status = 'PENDING' AND expires_at > clock_timestamp()
 				ORDER BY created_at, id
 				""", (rs, row) -> new OfferSummary(
 				rs.getObject("id", UUID.class), rs.getObject("order_id", UUID.class)), riderId);
@@ -204,7 +190,7 @@ public class DispatchRepository {
 
 	public OfferRecord findOffer(UUID offerId, UUID riderId) {
 		return jdbcTemplate.query("""
-				SELECT id, order_id, rider_id, status, expires_at <= CURRENT_TIMESTAMP AS past_due
+				SELECT id, order_id, rider_id, status, expires_at <= clock_timestamp() AS past_due
 				FROM dispatch_offers
 				WHERE id = ? AND rider_id = ?
 				""", (rs, row) -> new OfferRecord(
@@ -221,7 +207,7 @@ public class DispatchRepository {
 				UPDATE dispatch_offers
 				SET status = 'ACCEPTED', responded_at = CURRENT_TIMESTAMP
 				WHERE id = ? AND rider_id = ? AND status = 'PENDING'
-					AND expires_at > CURRENT_TIMESTAMP
+					AND expires_at > clock_timestamp()
 				""", offerId, riderId);
 	}
 
@@ -230,7 +216,7 @@ public class DispatchRepository {
 				UPDATE dispatch_offers
 				SET status = 'REJECTED', responded_at = CURRENT_TIMESTAMP
 				WHERE id = ? AND rider_id = ? AND status = 'PENDING'
-					AND expires_at > CURRENT_TIMESTAMP
+					AND expires_at > clock_timestamp()
 				""", offerId, riderId);
 	}
 
@@ -242,37 +228,45 @@ public class DispatchRepository {
 				""", riderId, orderId);
 	}
 
-	public List<OfferRecord> findExpiredPendingOffers(int limit) {
+	public List<UUID> findExpiredOrderIds(int limit) {
+		return jdbcTemplate.query("""
+				SELECT DISTINCT order_id
+				FROM dispatch_offers
+				WHERE status = 'PENDING' AND expires_at <= clock_timestamp()
+				ORDER BY order_id
+				LIMIT ?
+				""", (rs, row) -> rs.getObject("order_id", UUID.class), limit);
+	}
+
+	public List<OfferRecord> findExpiredPendingOffersForOrder(UUID orderId) {
 		return jdbcTemplate.query("""
 				SELECT id, order_id, rider_id, status, TRUE AS past_due
 				FROM dispatch_offers
-				WHERE status = 'PENDING' AND expires_at <= CURRENT_TIMESTAMP
-				ORDER BY expires_at, id
-				LIMIT ?
-				FOR UPDATE SKIP LOCKED
+				WHERE order_id = ? AND status = 'PENDING' AND expires_at <= clock_timestamp()
+				ORDER BY id
+				FOR UPDATE
 				""", (rs, row) -> new OfferRecord(
 				rs.getObject("id", UUID.class),
 				rs.getObject("order_id", UUID.class),
 				rs.getObject("rider_id", UUID.class),
 				rs.getString("status"),
-				rs.getBoolean("past_due")), limit);
+				rs.getBoolean("past_due")), orderId);
 	}
 
 	public int expirePendingOffer(UUID offerId) {
 		return jdbcTemplate.update("""
 				UPDATE dispatch_offers
 				SET status = 'EXPIRED', responded_at = CURRENT_TIMESTAMP
-				WHERE id = ? AND status = 'PENDING' AND expires_at <= CURRENT_TIMESTAMP
+				WHERE id = ? AND status = 'PENDING' AND expires_at <= clock_timestamp()
 				""", offerId);
 	}
 
 	public List<OfferRecord> findPendingOffersForRider(UUID riderId) {
 		return jdbcTemplate.query("""
-				SELECT id, order_id, rider_id, status, expires_at <= CURRENT_TIMESTAMP AS past_due
+				SELECT id, order_id, rider_id, status, expires_at <= clock_timestamp() AS past_due
 				FROM dispatch_offers
 				WHERE rider_id = ? AND status = 'PENDING'
-				ORDER BY id
-				FOR UPDATE SKIP LOCKED
+				ORDER BY order_id, id
 				""", (rs, row) -> new OfferRecord(
 				rs.getObject("id", UUID.class),
 				rs.getObject("order_id", UUID.class),
@@ -281,9 +275,24 @@ public class DispatchRepository {
 				rs.getBoolean("past_due")), riderId);
 	}
 
+	public OfferRecord findPendingOfferForOrderAndRider(UUID orderId, UUID riderId) {
+		return jdbcTemplate.query("""
+				SELECT id, order_id, rider_id, status, expires_at <= clock_timestamp() AS past_due
+				FROM dispatch_offers
+				WHERE order_id = ? AND rider_id = ? AND status = 'PENDING'
+				FOR UPDATE
+				""", (rs, row) -> new OfferRecord(
+				rs.getObject("id", UUID.class),
+				rs.getObject("order_id", UUID.class),
+				rs.getObject("rider_id", UUID.class),
+				rs.getString("status"),
+				rs.getBoolean("past_due")), orderId, riderId)
+				.stream().findFirst().orElse(null);
+	}
+
 	public List<OfferRecord> findLiveOffersForOrder(UUID orderId) {
 		return jdbcTemplate.query("""
-				SELECT id, order_id, rider_id, status, expires_at <= CURRENT_TIMESTAMP AS past_due
+				SELECT id, order_id, rider_id, status, expires_at <= clock_timestamp() AS past_due
 				FROM dispatch_offers
 				WHERE order_id = ? AND status IN ('PENDING', 'ACCEPTED')
 				ORDER BY rider_id, id

@@ -17,16 +17,19 @@ public class DispatchService {
 	private final double radiusKm;
 	private final int offerTtlSeconds;
 	private final int locationOfflineSeconds;
+	private final int reofferCooldownSeconds;
 
 	public DispatchService(
 			DispatchRepository dispatchRepository,
 			@Value("${app.dispatch.radius-km:5}") double radiusKm,
 			@Value("${app.dispatch.offer-ttl-seconds:30}") int offerTtlSeconds,
-			@Value("${app.dispatch.location-offline-seconds:60}") int locationOfflineSeconds) {
+			@Value("${app.dispatch.location-offline-seconds:60}") int locationOfflineSeconds,
+			@Value("${app.dispatch.reoffer-cooldown-seconds:120}") int reofferCooldownSeconds) {
 		this.dispatchRepository = dispatchRepository;
 		this.radiusKm = radiusKm;
 		this.offerTtlSeconds = offerTtlSeconds;
 		this.locationOfflineSeconds = locationOfflineSeconds;
+		this.reofferCooldownSeconds = reofferCooldownSeconds;
 	}
 
 	@Transactional
@@ -42,7 +45,8 @@ public class DispatchService {
 		}
 
 		List<UUID> candidates = dispatchRepository.findNearbyUntriedRiders(
-				order.id(), order.restaurantLat(), order.restaurantLng(), radiusKm, locationOfflineSeconds);
+				order.id(), order.restaurantLat(), order.restaurantLng(), radiusKm,
+				locationOfflineSeconds, reofferCooldownSeconds);
 		for (UUID riderId : candidates) {
 			if (dispatchRepository.reserveCapacity(riderId) == 0) {
 				continue;

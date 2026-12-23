@@ -27,6 +27,7 @@ app:
     radius-km: ${DISPATCH_RADIUS_KM:5}
     offer-ttl-seconds: ${OFFER_TTL_SECONDS:30}
     location-offline-seconds: ${LOCATION_OFFLINE_SECONDS:60}
+    reoffer-cooldown-seconds: ${DISPATCH_REOFFER_COOLDOWN_SECONDS:120}
     poll-ms: ${DISPATCH_POLL_MS:500}
     schedulers-enabled: ${SCHEDULERS_ENABLED:true}
   support:
