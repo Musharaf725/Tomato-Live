@@ -100,6 +100,28 @@ PostgreSQL LISTEN/NOTIFY or Redis pub/sub, so a rider ping received by one
 instance reaches subscribers connected to another. Redis is not used by the
 current deployment.
 
+## AI order support
+`POST /api/support/ask` is available to customers and admins. Customers can
+query only their own orders; admins can query any order. If no order is
+specified, support selects the caller's most recent active order and does not
+guess when none exists. Typed support tools re-check identity and order
+visibility on every invocation and provide order status/history, rider
+tracking and ETA, dispatch history, and recent orders.
+
+Delay reasons are classified deterministically from persisted order, payment,
+dispatch, and rider-location data. The optional Gemini integration uses the
+`generateContent` REST API with function declarations and sends its API key
+only in the `x-goog-api-key` header. The model is instructed to rely on tool
+results only; tool execution is bounded to four rounds. Missing credentials,
+timeouts, model errors, and unusable model responses use concise templates
+based on the same tools. A configured fallback model is tried once for HTTP
+429 and 5xx responses.
+
+The promised delivery time currently has no dedicated database field. The
+classifier derives it as `created_at + SUPPORT_PROMISED_DELIVERY_MINUTES`
+(default 45 minutes); changing this assumption requires an explicit product
+decision and, if promises become per-order, a schema migration.
+
 ## Persistence and events
 - PostgreSQL is the only persistence and queue technology; Redis is not used.
 - Queue work is represented by transactional outbox rows, claimed with

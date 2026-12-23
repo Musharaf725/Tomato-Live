@@ -29,6 +29,16 @@ app:
     location-offline-seconds: ${LOCATION_OFFLINE_SECONDS:60}
     poll-ms: ${DISPATCH_POLL_MS:500}
     schedulers-enabled: ${SCHEDULERS_ENABLED:true}
+  support:
+    gemini-api-key: ${GEMINI_API_KEY:}
+    gemini-model: ${GEMINI_MODEL:gemini-2.5-flash}
+    gemini-model-fallback: ${GEMINI_MODEL_FALLBACK:}
+    llm-timeout-seconds: ${SUPPORT_LLM_TIMEOUT_SECONDS:20}
+    payment-pending-minutes: ${SUPPORT_PAYMENT_PENDING_MINUTES:5}
+    preparing-minutes: ${SUPPORT_PREPARING_MINUTES:20}
+    no-rider-minutes: ${SUPPORT_NO_RIDER_MINUTES:2}
+    rider-offline-seconds: ${SUPPORT_RIDER_OFFLINE_SECONDS:60}
+    promised-delivery-minutes: ${SUPPORT_PROMISED_DELIVERY_MINUTES:45}
   tracking:
     average-speed-kmh: ${AVERAGE_SPEED_KMH:20}
     prep-buffer-seconds: ${PREP_BUFFER_SECONDS:60}
