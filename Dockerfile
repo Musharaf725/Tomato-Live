@@ -1,7 +1,19 @@
 FROM maven:3.9-eclipse-temurin-17 AS build
 WORKDIR /workspace
 COPY pom.xml ./
-RUN mvn -B dependency:go-offline
+RUN attempt=1; \
+    while [ "$attempt" -le 5 ]; do \
+      mvn -B dependency:go-offline && break; \
+      status=$?; \
+      if [ "$attempt" -eq 5 ]; then \
+        echo "Maven dependency resolution failed after $attempt attempts" >&2; \
+        exit "$status"; \
+      fi; \
+      delay=$((attempt * 15)); \
+      echo "Maven dependency resolution failed (attempt $attempt/5); retrying in ${delay}s" >&2; \
+      sleep "$delay"; \
+      attempt=$((attempt + 1)); \
+    done
 COPY src/ src/
 RUN mvn -B -DskipTests package
 
