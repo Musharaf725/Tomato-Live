@@ -1,11 +1,13 @@
 # Tomato Live
 
-**Live service:** `LIVE_URL`
+**Live service:** [tomato-live-y035.onrender.com](https://tomato-live-y035.onrender.com)
+
+**Links:** [API docs](https://tomato-live-y035.onrender.com/docs) · [Health](https://tomato-live-y035.onrender.com/actuator/health)
 
 Tomato Live is a Java 17 / Spring Boot REST backend for food orders, signed
 payments, rider dispatch, live order tracking, and AI-assisted customer
 support. It uses PostgreSQL for application state and transactional queue
-work. The API documentation is available at `/docs`.
+work. Browse the deployed API documentation at `/docs`.
 
 ## Architecture
 

@@ -4,37 +4,39 @@
 
 1. Create a PostgreSQL database in Neon and a Docker web service in Render
    connected to this repository. Render builds the root `Dockerfile`.
-2. In Render, configure these environment variables. Use the Neon connection
-   string with `sslmode=require`; enter the username and password separately
-   in the corresponding variables. Keep credentials in Render's environment
-   settings, never in the repository.
-   - `DB_URL`: Neon JDBC URL, for example
-     `jdbc:postgresql://<host>/<database>?sslmode=require`
-   - `DB_USERNAME`
-   - `DB_PASSWORD`
-   - `JWT_SECRET`: at least 32 characters of high-entropy secret material
-   - `WEBHOOK_SECRET`: `whsec_aiopen_r2_test` for the supplied webhook test
-     integration. Replace it with a provider-issued secret for live payment
-     traffic.
-   - `EVAL_ENABLED`: `true` for the brief's public test hooks; turn it off
-     when those hooks are not needed.
-   - `ADMIN_EMAIL`
-   - `ADMIN_PASSWORD`
-   - `GEMINI_API_KEY`: optional; leave unset to use deterministic support
-     responses
-   - `GEMINI_MODEL`: model identifier, for example `gemini-2.5-flash`
-   - `SCHEDULERS_ENABLED`: `true` to run outbox and dispatch workers
-3. Optional operational settings:
-   - `PORT`: supplied by Render; defaults to `8080` locally/container-side
-   - `DB_POOL_SIZE`: Hikari maximum pool size; defaults to `10`
-   - `DISPATCH_RADIUS_KM`, `OFFER_TTL_SECONDS`,
-     `LOCATION_OFFLINE_SECONDS`, `DISPATCH_POLL_MS`
-   - `SUPPORT_LLM_TIMEOUT_SECONDS`, `GEMINI_MODEL_FALLBACK`
-4. Deploy. Flyway applies migrations on startup. `/actuator/health` is public
-   and reports component status without health details; `/docs` is public.
-5. Keep the service at **one instance**. SSE subscribers are process-local;
-   multiple instances require a shared event bus before scaling out. PostgreSQL
-   locking and constraints continue to protect persisted dispatch correctness.
+2. Configure the environment variables in Render. Use the Neon JDBC connection
+   with SSL enabled, and keep credentials in Render's environment settings,
+   never in the repository. The table lists names and purposes only; supply
+   values through Render's environment settings.
+
+   | Variable | Purpose |
+   |---|---|
+   | `DB_URL` | Neon PostgreSQL JDBC connection |
+   | `DB_USERNAME` | Application database user |
+   | `DB_PASSWORD` | Application database password |
+   | `JWT_SECRET` | High-entropy JWT signing secret (at least 32 characters) |
+   | `WEBHOOK_SECRET` | HMAC secret for payment webhook verification |
+   | `EVAL_ENABLED` | Controls availability of the evaluation actor hook |
+   | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Optional initial admin account |
+   | `GEMINI_API_KEY` | Optional support model credential |
+   | `GEMINI_MODEL` | Support model identifier |
+   | `SCHEDULERS_ENABLED` | Controls outbox and dispatch workers |
+   | `PORT` | HTTP port; supplied by Render |
+   | `DB_POOL_SIZE` | Hikari maximum pool size |
+   | `DISPATCH_RADIUS_KM`, `OFFER_TTL_SECONDS` | Dispatch distance and offer expiry |
+   | `LOCATION_OFFLINE_SECONDS`, `DISPATCH_POLL_MS` | Rider availability and worker polling |
+   | `SUPPORT_LLM_TIMEOUT_SECONDS`, `GEMINI_MODEL_FALLBACK` | Support model timeout and fallback |
+3. Use the **Docker** runtime. Set Render's health check path to
+   `/actuator/health`. Flyway applies migrations on startup; `/docs` is also
+   publicly available.
+4. Build environment notes:
+   - Render's shared build IPs received HTTP 429 from Maven Central fetching the Spring Boot parent.
+   - Docker builds retry via the Google mirror, repo1, then Central; local Maven settings are unchanged.
+5. Startup on the free instance took about two minutes, and free instances
+   sleep when idle. Wake the service before testing and allow startup to finish.
+6. Run a **single instance**: the SSE registry and schedulers are in-process.
+   Multi-instance deployment requires shared event delivery and scheduler
+   coordination before scaling out.
 
 The application honors forwarded headers from Render's proxy. The Docker image
 runs as a non-root user and sets `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75`.

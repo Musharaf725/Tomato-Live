@@ -87,3 +87,9 @@
 **Prompt:** Add Google Maven Central and repo1 mirror settings used only inside Docker, cycle through both mirrors and default Central for up to six attempts with 10-second delays and Wagon retries, and preserve local Maven behavior and the runtime JAR.
 
 **Outcome:** Added Docker-only Maven mirror settings and configured dependency resolution and packaging to cycle Google mirror → repo1 → default Central for up to six attempts, with a 10-second delay and `maven.wagon.http.retryHandler.count=5`. The POM, application code, tests, wrapper, and runtime JAR selection were unchanged. Docker daemon was unavailable, so the Docker build could not be run.
+
+## 2026-12-25 — Live URL and Render deployment documentation
+
+**Prompt:** Replace the README live URL, link the deployed docs and health endpoints, preserve simulator-result placeholders, and document Render's Docker runtime, health check, Maven Central rate limiting and mirrors, free-instance startup/sleep behavior, single-instance constraint, and environment variable names without values.
+
+**Outcome:** Updated the README live service and endpoint links without changing `SIMULATOR_RESULTS`. Expanded the Render deployment guide with runtime, health check, rate-limit/mirror explanation, free-instance wake-up guidance, single-instance rationale, and an environment-variable table containing names and purposes only.
