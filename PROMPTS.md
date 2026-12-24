@@ -88,6 +88,12 @@
 
 **Outcome:** Added Docker-only Maven mirror settings and configured dependency resolution and packaging to cycle Google mirror → repo1 → default Central for up to six attempts, with a 10-second delay and `maven.wagon.http.retryHandler.count=5`. The POM, application code, tests, wrapper, and runtime JAR selection were unchanged. Docker daemon was unavailable, so the Docker build could not be run.
 
+## 2026-12-25 — In-process rate limiting
+
+**Prompt:** Add configurable per-IP/per-user/per-rider token-bucket limits after authentication, rate-limit response headers and error format, exemptions, idle-bucket eviction, environment configuration, design/README documentation, focused tests, and final verification.
+
+**Outcome:** Added a servlet filter after bearer authentication using per-user, per-IP, and per-rider token buckets, with 15-minute idle eviction, standard 429 response headers/body, route exemptions, and the `RATE_LIMIT_ENABLED` switch. Added environment defaults, the README limits table, and per-instance/Redis guidance in the design. The new focused tests passed: 6 tests, 0 failures, 0 errors, 0 skipped. The single final `.\mvnw.cmd clean verify` passed: 73 tests, 0 failures, 0 errors, 0 skipped.
+
 ## 2026-12-25 — Live URL and Render deployment documentation
 
 **Prompt:** Replace the README live URL, link the deployed docs and health endpoints, preserve simulator-result placeholders, and document Render's Docker runtime, health check, Maven Central rate limiting and mirrors, free-instance startup/sleep behavior, single-instance constraint, and environment variable names without values.

@@ -132,6 +132,17 @@ classifier derives it as `created_at + SUPPORT_PROMISED_DELIVERY_MINUTES`
 (default 45 minutes); changing this assumption requires an explicit product
 decision and, if promises become per-order, a schema migration.
 
+## Rate limiting
+Servlet requests are rate-limited after bearer authentication with in-process
+token buckets. Authenticated requests are keyed by JWT subject; public login
+and registration requests use the remote address after Spring's forwarded
+header handling. Idle buckets are evicted. Limits are configurable through
+environment variables and can be disabled with `RATE_LIMIT_ENABLED`.
+
+Buckets are local to each application instance, so limits are not shared
+between instances. Multi-instance deployments require a shared store such as
+Redis for consistent token accounting.
+
 ## Persistence and events
 - PostgreSQL is the only persistence and queue technology; Redis is not used.
 - Queue work is represented by transactional outbox rows, claimed with

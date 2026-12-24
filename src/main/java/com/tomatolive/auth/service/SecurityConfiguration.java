@@ -10,6 +10,7 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.nimbusds.jose.proc.SecurityContext;
 
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -30,17 +31,21 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.stereotype.Component;
 
 import com.tomatolive.common.api.ApiErrorResponse;
+import com.tomatolive.common.security.RateLimitFilter;
+import com.tomatolive.common.security.RateLimitProperties;
 
 import tools.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletResponse;
 
 @Configuration
+@EnableConfigurationProperties(RateLimitProperties.class)
 public class SecurityConfiguration {
 
 	@Bean
@@ -103,7 +108,9 @@ public class SecurityConfiguration {
 			ApiAuthenticationEntryPoint entryPoint,
 			ApiAccessDeniedHandler accessDeniedHandler,
 			JwtAuthenticationConverter jwtAuthenticationConverter,
-			BearerTokenResolver bearerTokenResolver) throws Exception {
+			BearerTokenResolver bearerTokenResolver,
+			RateLimitProperties rateLimitProperties,
+			ObjectMapper objectMapper) throws Exception {
 		http
 				.csrf(AbstractHttpConfigurer::disable)
 				.cors(Customizer.withDefaults())
@@ -138,6 +145,8 @@ public class SecurityConfiguration {
 						.authenticationEntryPoint(entryPoint)
 						.bearerTokenResolver(bearerTokenResolver)
 						.jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter)));
+		http.addFilterAfter(new RateLimitFilter(rateLimitProperties, objectMapper),
+				BearerTokenAuthenticationFilter.class);
 		return http.build();
 	}
 }

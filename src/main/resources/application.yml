@@ -62,6 +62,14 @@ app:
     prep-buffer-seconds: ${PREP_BUFFER_SECONDS:60}
     sse-timeout-ms: ${SSE_TIMEOUT_MS:1800000}
     heartbeat-interval-ms: 15000
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
+    auth-per-minute: ${RATE_LIMIT_AUTH_PER_MINUTE:30}
+    orders-per-minute: ${RATE_LIMIT_ORDERS_PER_MINUTE:60}
+    rider-location-per-minute: ${RATE_LIMIT_RIDER_LOCATION_PER_MINUTE:120}
+    rider-location-burst: ${RATE_LIMIT_RIDER_LOCATION_BURST:10}
+    support-per-minute: ${RATE_LIMIT_SUPPORT_PER_MINUTE:10}
+    default-per-minute: ${RATE_LIMIT_DEFAULT_PER_MINUTE:300}
 
 springdoc:
   swagger-ui:

@@ -90,6 +90,13 @@ no credential values.
 | `PORT` | Optional; defaults to 8080 | HTTP listener port |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Optional as a pair | Seed an initial ADMIN account |
 | `EVAL_ENABLED` | Optional; defaults to false | Enable the test-only actor hook |
+| `RATE_LIMIT_ENABLED` | Optional; defaults to true | Enable in-process request rate limiting |
+| `RATE_LIMIT_AUTH_PER_MINUTE` | Optional; defaults to 30 | Login and registration requests per IP per minute |
+| `RATE_LIMIT_ORDERS_PER_MINUTE` | Optional; defaults to 60 | Order creation requests per user per minute |
+| `RATE_LIMIT_RIDER_LOCATION_PER_MINUTE` | Optional; defaults to 120 | Rider location requests per rider per minute |
+| `RATE_LIMIT_RIDER_LOCATION_BURST` | Optional; defaults to 10 | Rider location token bucket burst capacity |
+| `RATE_LIMIT_SUPPORT_PER_MINUTE` | Optional; defaults to 10 | Support requests per user per minute |
+| `RATE_LIMIT_DEFAULT_PER_MINUTE` | Optional; defaults to 300 | Other authenticated requests per user per minute |
 | `GEMINI_API_KEY` | Optional | Enables Gemini support responses when configured |
 | `GEMINI_MODEL` | Optional; application has a default | Gemini model identifier |
 | `GEMINI_MODEL_FALLBACK` | Optional | One retry model for main-model 429/5xx responses |
@@ -108,6 +115,20 @@ no credential values.
 | `AVERAGE_SPEED_KMH` | Optional; defaults to 20 | ETA speed assumption |
 | `PREP_BUFFER_SECONDS` | Optional; defaults to 60 | ETA preparation buffer |
 | `SSE_TIMEOUT_MS` | Optional; defaults to 1800000 | SSE connection timeout |
+
+## Rate limiting
+
+Rate limiting is enabled by default. Exemptions include payment webhooks,
+evaluation hooks, actuator and API documentation paths, and SSE tracking
+connections.
+
+| Request group | Default |
+|---|---:|
+| Login and registration, per IP | 30/minute |
+| `POST /api/orders`, per user | 60/minute |
+| Rider location, per rider | 120/minute; burst 10 |
+| `POST /api/support/ask`, per user | 10/minute |
+| Other authenticated endpoints, per user | 300/minute |
 
 ## API overview
 
