@@ -333,7 +333,9 @@ accepts loopback `BASE_URL` targets only and caps the workload; it is not a
 remote production load generator.
 
 Run from the repository root with the environment variables for `BASE_URL`,
-`WEBHOOK_SECRET`, `RIDERS`, `ORDERS`, and `DURATION_SECONDS` configured:
+`WEBHOOK_SECRET`, `RIDERS`, `ORDERS`, and `DURATION_SECONDS` configured.
+After its offer-settlement wait, the simulator drains active work for up to
+`DRAIN_SECONDS` (default 60) while continuing rider pings and offer polling:
 
 ```text
 java scripts/Simulator.java

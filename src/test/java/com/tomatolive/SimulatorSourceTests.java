@@ -22,6 +22,7 @@ class SimulatorSourceTests {
 		assertEquals(0, process.exitValue(), output);
 		assertTrue(output.contains("BASE_URL"));
 		assertTrue(output.contains("DURATION_SECONDS"));
+		assertTrue(output.contains("DRAIN_SECONDS"));
 	}
 
 	@Test
@@ -37,6 +38,38 @@ class SimulatorSourceTests {
 
 		assertEquals(0, process.exitValue(), output);
 		assertTrue(output.contains("Configuration valid"));
+	}
+
+	@Test
+	void simulatorAcceptsConfigurableDrainDuringLocalDryRun() throws IOException, InterruptedException {
+		Process process = new ProcessBuilder("java", "scripts/Simulator.java", "--check-config",
+				"--WEBHOOK_SECRET=non-production-test-value",
+				"--BASE_URL=http://localhost:8080", "--RIDERS=1", "--ORDERS=0",
+				"--DURATION_SECONDS=1", "--DRAIN_SECONDS=90")
+				.directory(Path.of("").toAbsolutePath().toFile())
+				.redirectErrorStream(true)
+				.start();
+
+		String output = runAndRead(process);
+
+		assertEquals(0, process.exitValue(), output);
+		assertTrue(output.contains("Configuration valid"));
+	}
+
+	@Test
+	void simulatorRejectsOutOfRangeDrainDuration() throws IOException, InterruptedException {
+		Process process = new ProcessBuilder("java", "scripts/Simulator.java", "--check-config",
+				"--WEBHOOK_SECRET=non-production-test-value",
+				"--BASE_URL=http://localhost:8080", "--RIDERS=1", "--ORDERS=0",
+				"--DURATION_SECONDS=1", "--DRAIN_SECONDS=3601")
+				.directory(Path.of("").toAbsolutePath().toFile())
+				.redirectErrorStream(true)
+				.start();
+
+		String output = runAndRead(process);
+
+		assertEquals(1, process.exitValue(), output);
+		assertTrue(output.contains("DRAIN_SECONDS 0..3600"));
 	}
 
 	@Test

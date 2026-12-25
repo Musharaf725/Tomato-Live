@@ -70,10 +70,11 @@ public class Simulator {
 			System.out.println("""
 					Usage: java scripts/Simulator.java [--NAME=VALUE ...]
 					Settings: BASE_URL, WEBHOOK_SECRET, RIDERS, ORDERS, DURATION_SECONDS,
-					          OFFER_TTL_SECONDS (optional, defaults to 30).
+					          OFFER_TTL_SECONDS (optional, defaults to 30),
+					          DRAIN_SECONDS (optional, defaults to 60).
 					Use --check-config to validate settings without making requests.
 					Defaults: BASE_URL=http://localhost:8080, RIDERS=100, ORDERS=300,
-					          DURATION_SECONDS=120.
+					          DURATION_SECONDS=120, DRAIN_SECONDS=60.
 					""");
 			return;
 		}
@@ -121,6 +122,10 @@ public class Simulator {
 		long settleDeadline = System.nanoTime()
 				+ TimeUnit.SECONDS.toNanos(Math.max(45, offerTtlSeconds * 2 + 5));
 		while (System.nanoTime() < settleDeadline && !allOrdersTerminal()) {
+			Thread.sleep(500);
+		}
+		long drainDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(config.drainSeconds());
+		while (System.nanoTime() < drainDeadline && !allOrdersTerminal()) {
 			Thread.sleep(500);
 		}
 		polling.shutdownNow();
@@ -602,7 +607,7 @@ public class Simulator {
 
 	private record Config(
 			String baseUrl, String webhookSecret, int riders, int orders, int durationSeconds,
-			long offerTtlSeconds) {
+			long offerTtlSeconds, int drainSeconds) {
 		private static Config from(String[] args) {
 			Map<String, String> values = parseArguments(args);
 			String secret = get(values, "WEBHOOK_SECRET", null);
@@ -613,11 +618,13 @@ public class Simulator {
 			int orders = parseInt(get(values, "ORDERS", "300"), "ORDERS");
 			int duration = parseInt(get(values, "DURATION_SECONDS", "120"), "DURATION_SECONDS");
 			long offerTtl = parseLong(get(values, "OFFER_TTL_SECONDS", "30"), 30);
+			int drainSeconds = parseInt(get(values, "DRAIN_SECONDS", "60"), "DRAIN_SECONDS");
 			if (riders < 1 || riders > 500 || orders < 0 || orders > 500
-					|| duration < 1 || duration > 3600 || offerTtl < 1 || offerTtl > 600) {
+					|| duration < 1 || duration > 3600 || offerTtl < 1 || offerTtl > 600
+					|| drainSeconds < 0 || drainSeconds > 3600) {
 				throw new IllegalArgumentException(
 						"RIDERS must be 1..500, ORDERS 0..500, DURATION_SECONDS 1..3600, "
-								+ "and OFFER_TTL_SECONDS 1..600");
+								+ "OFFER_TTL_SECONDS 1..600, and DRAIN_SECONDS 0..3600");
 			}
 			String suppliedUrl = get(values, "BASE_URL", "http://localhost:8080");
 			URI uri = URI.create(suppliedUrl);
@@ -632,7 +639,7 @@ public class Simulator {
 						"BASE_URL must use HTTP(S), target localhost or a loopback IP, and contain no credentials");
 			}
 			String baseUrl = suppliedUrl.replaceAll("/+$", "");
-			return new Config(baseUrl, secret, riders, orders, duration, offerTtl);
+			return new Config(baseUrl, secret, riders, orders, duration, offerTtl, drainSeconds);
 		}
 
 		private static String get(Map<String, String> args, String key, String fallback) {
