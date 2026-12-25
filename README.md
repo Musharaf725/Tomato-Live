@@ -1,6 +1,6 @@
 # Tomato Live
 
-**Live service:** [tomato-live-y035.onrender.com](https://tomato-live-y035.onrender.com)
+**Live service:** [https://tomato-live-y035.onrender.com](https://tomato-live-y035.onrender.com)
 
 **Links:** [API docs](https://tomato-live-y035.onrender.com/docs) · [Health](https://tomato-live-y035.onrender.com/actuator/health)
 
@@ -303,8 +303,10 @@ Delay reason codes are `NOT_DELAYED`, `PAYMENT_PENDING`,
 `RESTAURANT_PREPARING_SLOW`, `NO_RIDER_AVAILABLE`,
 `RIDER_OFFERS_EXPIRED`, `RIDER_TRAVEL_DELAY`, `RIDER_OFFLINE`,
 `CANCELLED_ORDER`, and `UNKNOWN`.
-The in-app support integration uses Google Gemini; its API key is sent in a
-header, not logged or returned.
+When `GEMINI_API_KEY` is configured, the in-app support integration sends
+requests to Google's Gemini `generateContent` API. The key is sent in a
+header, not logged or returned. Local tests use a fake LLM client; they do not
+verify a live provider call.
 
 ## Testing
 
@@ -347,16 +349,17 @@ without sending requests.
 
 | Simulator result | Result |
 |---|---|
-| Orders created / delivered / cancelled / stuck | `SIMULATOR_RESULTS` |
-| Duplicate orders | `SIMULATOR_RESULTS` |
-| Orders ever assigned to two riders | `SIMULATOR_RESULTS` |
-| Riders ever above capacity | `SIMULATOR_RESULTS` |
-| Forged/replayed webhooks accepted | `SIMULATOR_RESULTS` |
-| Create-order latency p50 / p95 | `SIMULATOR_RESULTS` |
-| Location-ping latency p50 / p95 | `SIMULATOR_RESULTS` |
-
-No simulator result is claimed here; replace the placeholder with output from
-an actual local run.
+| Run settings | 100 riders; 300 orders; 120 seconds; `http://localhost:8081` |
+| Orders created | 300 |
+| Delivered / cancelled / stuck at end of run | 285 / 0 / 15 |
+| Duplicate orders | 0 |
+| Orders ever assigned to two riders | 0 |
+| Riders ever above capacity | 0 |
+| Forged webhooks accepted | 0 |
+| Replayed webhooks accepted | 0 |
+| Create-order latency p50 / p95 | 15 / 33 ms |
+| Location-ping latency p50 / p95 | 11 / 56 ms |
+| API/workflow errors | 0 |
 
 ## AI-assisted development
 
@@ -379,6 +382,9 @@ Google Gemini.
 - Eval hooks are public when enabled and should be disabled outside isolated
   evaluation environments.
 - The simulator only targets loopback hosts and is intentionally bounded.
+- The local simulator run ended with 15 paid orders in `READY` whose offers
+  kept expiring while riders were slow. A later rerun with a drain period was
+  not completed.
 
 ## Future work
 
