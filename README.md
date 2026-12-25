@@ -7,7 +7,9 @@
 Tomato Live is a Java 17 / Spring Boot REST backend for food orders, signed
 payments, rider dispatch, live order tracking, and AI-assisted customer
 support. It uses PostgreSQL for application state and transactional queue
-work. Browse the deployed API documentation at `/docs`.
+work. See [ARCHITECTURE.md](./ARCHITECTURE.md) for the architecture, data
+model, request flows, and trade-offs. Browse the deployed API documentation at
+`/docs`.
 
 ## Architecture
 
@@ -37,6 +39,21 @@ flowchart LR
 | Tracking | After-commit SSE events, subscriber lifecycle, ETA calculation |
 | Support | Access-checked support tools, deterministic delay classification, optional Gemini client |
 | Eval | Opt-in test actor creation hook; not a production customer API |
+
+## Feature status
+
+| Requirement | Status | Implementation |
+|---|---|---|
+| M1 Authentication and roles | Done | JWT authentication for customer, restaurant, rider, and admin; request validation and standard API errors. |
+| M2 Orders and state machine | Done | Idempotent creation, legal role-checked transitions, and persisted history. |
+| M3 Rider locations | Done | Latest-location PostgreSQL upsert, online/freshness checks, and offline handling. |
+| M4 Dispatch | Done | Async outbox/recovery dispatch, nearest-first offers, database capacity guards, expiry and re-offer. |
+| M5 Live tracking | Done | Authenticated SSE snapshots and events with calculated ETA. |
+| M6 Payments | Done | Signed, timestamp-checked and idempotent payment webhook. |
+| M7 AI support | Done | Tool-grounded support and deterministic delay classification; Gemini is optional and requires configuration. |
+| G1 Dispatch race tests | Done | Integration coverage includes concurrent dispatch, acceptance, and capacity checks. |
+| G2 Simulator | Done | Configurable local simulator supports 100 riders and 200 orders; it is bounded and loopback-only. |
+| Rate limiting | Done | Configurable in-process token buckets with route-specific limits and exemptions. |
 
 Database changes are append-only Flyway migrations. PostgreSQL is the source
 of truth for orders, locations, offers, and queue state. SSE subscribers are
@@ -74,7 +91,8 @@ Run the test suite:
 ### Environment variables
 
 Variable names and purposes are listed here; the table intentionally contains
-no credential values.
+no credential values. The secret entries in `.env.example` are placeholders;
+replace them locally before starting the application.
 
 | Variable | Required / default | Purpose |
 |---|---|---|
@@ -115,6 +133,36 @@ no credential values.
 | `AVERAGE_SPEED_KMH` | Optional; defaults to 20 | ETA speed assumption |
 | `PREP_BUFFER_SECONDS` | Optional; defaults to 60 | ETA preparation buffer |
 | `SSE_TIMEOUT_MS` | Optional; defaults to 1800000 | SSE connection timeout |
+
+## Test logins
+
+There are no fixed test usernames or passwords. In an isolated local or
+evaluation environment, set `EVAL_ENABLED=true` and create test actors with
+`POST /api/eval/actors`. The endpoint returns IDs and JWTs for the requested
+riders, restaurants, and customers; use those returned tokens as bearer
+credentials. The hook is disabled by default and returns 404 when disabled.
+Do not enable it on a public production deployment.
+
+```powershell
+curl.exe -sS -X POST http://localhost:8080/api/eval/actors `
+  -H "Content-Type: application/json" `
+  --data-raw '{"riders":1,"restaurants":1,"customers":1,"near":{"lat":37.7749,"lng":-122.4194},"rider_capacity":2}'
+```
+
+The response contains generated actor credentials, with this shape:
+
+```json
+{
+  "riders": [{"id": "<RIDER_ID>", "token": "<RIDER_JWT>", "capacity": 2}],
+  "restaurants": [{"id": "<RESTAURANT_ID>", "token": "<RESTAURANT_JWT>"}],
+  "customers": [{"id": "<CUSTOMER_ID>", "token": "<CUSTOMER_JWT>"}]
+}
+```
+
+Use the returned customer token as `Authorization: Bearer <CUSTOMER_JWT>`.
+Do not paste tokens into shared logs or commit them. Admin login values, if
+configured, come from local environment variables and are intentionally not
+included here.
 
 ## Rate limiting
 
@@ -361,11 +409,12 @@ without sending requests.
 | Location-ping latency p50 / p95 | 11 / 56 ms |
 | API/workflow errors | 0 |
 
-## AI-assisted development
+## AI usage
 
-Built with Claude via GitHub Copilot. The prompt and outcome log is in
-[PROMPTS.md](./PROMPTS.md). The optional in-app AI support integration uses
-Google Gemini.
+AI tools assisted development; the prompt and outcome log is in
+[PROMPTS.md](./PROMPTS.md). The optional in-app support integration calls
+Google Gemini only when `GEMINI_API_KEY` is configured. Local tests use a fake
+LLM client and do not verify a live provider call.
 
 ## Assumptions and known limitations
 
